@@ -98,11 +98,11 @@ canvas{position:absolute;inset:0;width:1080px;height:1920px;display:block}
 {
 // ---------- Editable content ----------
 const ADMINS = [
-  {id:'jeremy', name:'Jeremy', tall:1.0},
-  {id:'jordan', name:'Jordan', tall:1.0},
-  {id:'fitz', name:'Fitz', tall:0.97},
-  {id:'shannon', name:'Shannon', tall:0.95},
-  {id:'greg', name:'Greg', tall:1.18}
+  {id:'jeremy', name:'Mr. Corbisello', tall:1.0},
+  {id:'jordan', name:'Mr. Williams', tall:1.0},
+  {id:'fitz', name:'Mrs. Fitzsimmons', tall:0.97},
+  {id:'shannon', name:'Miss Rabovsky', tall:0.95},
+  {id:'greg', name:'Mr. Woolman', tall:1.18}
 ];
 // When each line plays: throw, hitPlayer (their snowball hits you), gotHit, out (knocked out)
 const LINES = {
@@ -324,7 +324,7 @@ function landBall(b){
     else{o.flash=.35;say(o,'gotHit');addFloat(b.tx,b.ty-60,'+100');if(!moving){o.state='hit';o.t=0;o.dur=.7;o.toReload=false}}
   } else { sfx.splat(); burst(b.tx,b.ty,12,.8); }
 }
-const floats=[];function addFloat(x,y,text){floats.push({x,y,text,t:1.2})}
+const floats=[];function addFloat(x,y,text){floats.push({x:clamp(x,270,W-270),y,text,t:1.2})}
 
 // ---------- Actor AI ----------
 function setState(o,s,dur){o.state=s;o.t=0;o.dur=dur}
