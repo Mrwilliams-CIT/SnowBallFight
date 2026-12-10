@@ -200,10 +200,11 @@ let actors=[], balls=[], incoming=[], parts=[], bubbles=[], flakes=[], splats=[]
 let shake=0, lastInput=performance.now(), cooldown=0, demoT=0, hintT=0;
 for(let i=0;i<90;i++) flakes.push({x:rnd(0,W),y:rnd(0,H),r:rnd(2,7),v:rnd(40,120),d:rnd(0,6)});
 
-function diff(){const w=wave-1;return{aim:Math.max(.6,1.5-.12*w),down:[Math.max(.8,2.0-.15*w),Math.max(1.6,3.8-.3*w)],inc:Math.max(1.15,2.7-.25*w),max:Math.min(4,2+w),air:w<1?1:w<3?2:3}}
+function diff(){const w=wave-1;return{aim:Math.max(.6,1.3-.12*w),down:[Math.max(.8,1.8-.15*w),Math.max(1.6,3.4-.3*w)],inc:Math.max(1.0,2.2-.2*w),max:Math.min(4,2+w),air:w<1?1:w<3?2:3}}
 
 function newActor(a,cover){
-  return {a,cover,hp:3,ammo:3,state:'enter',t:0,dur:.6,show:0,fx:COVERS[cover].x+(COVERS[cover].x<540?-700:700),x:COVERS[cover].x,flash:0,spin:0,y:0};
+  const c=COVERS[cover]; if(mode==='play'){const ph=propSize(c.prop,c.s).h;burst(c.x,c.y-ph*.8,14,.7);addFloat(c.x,c.y-ph-30,a.name+' joins!')}
+  return {a,cover,hp:3,ammo:3,state:'down',t:0,dur:rnd(.5,1.1),show:0,fx:c.x,x:c.x,flash:0,spin:0,y:0};
 }
 function freeCovers(){return COVERS.map((c,i)=>i).filter(i=>!actors.some(o=>o.cover===i&&o.state!=='gone'))}
 function fillCovers(){
@@ -318,8 +319,9 @@ function landBall(b){
   const o=hitTest(b.tx,b.ty);
   if(o){
     o.hp--; hitsLanded++; score+=100; o.flash=.25; sfx.hit(); burst(b.tx,b.ty,18,1.1);
-    if(o.hp<=0){o.state='out';o.t=0;o.dur=1.6;knocked++;score+=250;sfx.out();say(o,'out');addFloat(o.x,b.ty-120,'+350 knocked out!')}
-    else{o.state='hit';o.t=0;o.dur=.7;say(o,'gotHit');addFloat(b.tx,b.ty-60,'+100')}
+    const moving=o.state==='run'||o.state==='reload';
+    if(o.hp<=0){o.outBase=moving?depth(o):null;o.state='out';o.t=0;o.dur=1.6;knocked++;score+=250;sfx.out();say(o,'out');addFloat(o.x,b.ty-120,'+350 knocked out!')}
+    else{o.flash=.35;say(o,'gotHit');addFloat(b.tx,b.ty-60,'+100');if(!moving){o.state='hit';o.t=0;o.dur=.7;o.toReload=false}}
   } else { sfx.splat(); burst(b.tx,b.ty,12,.8); }
 }
 const floats=[];function addFloat(x,y,text){floats.push({x,y,text,t:1.2})}
@@ -330,18 +332,19 @@ function updateActor(o,dt){
   const d=diff(), c=COVERS[o.cover]; o.t+=dt; o.flash=Math.max(0,o.flash-dt);
   const k=Math.min(1,o.t/o.dur), demo=mode!=='play';
   switch(o.state){
-    case 'enter': o.x=o.fx+(c.x-o.fx)*ease(k); o.show=1; if(k>=1) setState(o,'down',rnd(.3,.8)); break;
-    case 'down': o.show=Math.max(0,o.show-dt*5); if(k>=1){ if(!demo&&o.ammo<=0) goReload(o); else if(Math.random()<.25) setState(o,'peek',rnd(.6,1.1)); else setState(o,'up',demo?rnd(.8,1.6):d.aim);} break;
+    case 'down': o.show=Math.max(0,o.show-dt*5); if(k>=1){ if(!demo&&o.ammo<=0){o.toReload=true;setState(o,'up',.3)} else if(Math.random()<.25) setState(o,'peek',rnd(.6,1.1)); else setState(o,'up',demo?rnd(.8,1.6):d.aim);} break;
     case 'peek': o.show=Math.min(.55,o.show+dt*4); if(k>=1) setState(o,'down',rnd(...d.down)); break;
-    case 'up': o.show=Math.min(1,o.show+dt*5); if(k>=1){ if(demo) setState(o,'down',rnd(.8,2)); else if(incoming.length>=d.air) setState(o,'down',rnd(.4,.9)); else setState(o,'throw',.45)} break;
+    case 'up': o.show=Math.min(1,o.show+dt*5); if(k>=1&&o.toReload&&o.show>=1){o.toReload=false;goReload(o);break} if(k>=1&&!o.toReload){ if(demo) setState(o,'down',rnd(.8,2)); else if(incoming.length>=d.air) setState(o,'down',rnd(.4,.9)); else setState(o,'throw',.45)} break;
     case 'throw': o.show=1; if(o.t>=.15&&!o.fired){o.fired=true;enemyThrow(o)} if(k>=1){o.fired=false;setState(o,'down',rnd(...d.down))} break;
     case 'hit': o.show=1; if(k>=1) setState(o,'down',rnd(.6,1.2)); break;
-    case 'run': o.show=1; o.x=o.fx+(o.tx-o.fx)*ease(k); if(k>=1){ if(o.next==='reload') setState(o,'reload',1.3); else {o.cover=o.toCover; setState(o,'down',.4)} } break;
-    case 'reload': o.show=1; if(k>=1){o.ammo=3; const f=freeCovers().concat([o.cover]); o.toCover=pick(f); o.fx=o.x; o.tx=COVERS[o.toCover].x; o.fb=CRATE.y+10; o.tb=COVERS[o.toCover].y-12; o.next='cover'; setState(o,'run',.9)} break;
+    case 'run': o.show=1; o.x=o.fx+(o.tx-o.fx)*ease(k); if(k>=1){ if(o.next==='reload') setState(o,'reload',1.3); else {o.x=COVERS[o.cover].x; o.show=1; setState(o,'down',.4)} } break;
+    case 'reload': o.show=1; if(k>=1){o.ammo=3; const f=freeCovers().concat([o.cover]); o.cover=pick(f); o.fx=o.x; o.tx=COVERS[o.cover].x; o.fb=CRATE.y+10; o.tb=behind(o.cover); o.next='cover'; setState(o,'run',.9)} break;
     case 'out': o.show=1; o.spin+=dt; if(k>=1){o.state='gone'; if(mode==='play'){fillCovers(); checkWave()}} break;
   }
 }
-function goReload(o){o.fx=o.x;o.tx=CRATE.x+(o.x<540?-90:90);o.fb=COVERS[o.cover].y-12;o.tb=CRATE.y+10;o.next='reload';setState(o,'run',.8)}
+function behind(i){const c=COVERS[i];return c.y-propSize(c.prop,c.s).h*.22}
+function goReload(o){o.fx=o.x;o.tx=CRATE.x+(o.x<540?-90:90);o.fb=behind(o.cover);o.tb=CRATE.y+10;o.next='reload';setState(o,'run',.8)}
+function depth(o){if(o.state==='run')return o.fb+(o.tb-o.fb)*ease(Math.min(1,o.t/o.dur));if(o.state==='reload')return CRATE.y+10;if(o.state==='out'&&o.outBase!=null)return o.outBase;return COVERS[o.cover].y-.5}
 function checkWave(){
   if(roster.length===0&&actors.every(o=>o.state==='gone')){
     score+=500*wave; wave++; sfx.wave(); banner('Wave '+wave,'They\'re back, and they\'re faster!'); addFloat(540,900,'+'+(500*(wave-1))+' wave bonus');
@@ -381,20 +384,27 @@ function drawBack(){
 }
 function drawProp(c){const {w,h}=propSize(c.prop,c.s);drawImg('prop'+c.prop,c.x-w/2,c.y-h,w,h,c.flip)}
 function drawActor(o){
-  const c=COVERS[o.cover]; const atCover=['down','peek','up','throw','hit','enter'].includes(o.state)&&Math.abs(o.x-c.x)<5;
+  const c=COVERS[o.cover]; const atCover=['down','peek','up','throw','hit'].includes(o.state);
   let pose={down:'idle',peek:'peek',up:'idle',throw:'throw',hit:'hit',run:'peek',reload:'idle',enter:'peek',out:'out'}[o.state]||'idle';
   const s=o.state==='run'||o.state==='reload'?(c.s+CRATE.s)/2:c.s;
   const d=spriteDims(o.a,pose,s); const ph=propSize(c.prop,c.s).h;
-  let baseY=o.state==='reload'?CRATE.y+10:o.state==='run'?o.fb+(o.tb-o.fb)*ease(Math.min(1,o.t/o.dur)):c.y-12;
+  let baseY=o.state==='reload'||o.state==='run'?depth(o):c.y-12;
   let top=baseY-d.h;
   const clipY=c.y-ph*.38;
   if(atCover&&o.state!=='enter'){ const downTop=clipY+6; top=downTop+(top-downTop)*o.show }
-  if(o.state==='enter') top=c.y-12-d.h+ (d.h*.35);
   let x=o.x-d.w/2; const flip=pose==='out'?false:pose==='peek'?o.x<540:o.x>540;
   ctx.save();
-  if(o.state==='out'){ const k=Math.min(1,o.t/o.dur); ctx.globalAlpha=1-Math.max(0,(k-.6)/.4); top=c.y-ph*.9-d.h*.6-Math.sin(k*Math.PI)*120; x=o.x-d.w/2 }
+  let outClip=null;
+  if(o.state==='out'){ const k=Math.min(1,o.t/o.dur);
+    if(o.outBase!=null){ // knocked out in the open: tip over and fade where they stood
+      ctx.globalAlpha=1-Math.max(0,(k-.55)/.45); top=o.outBase-d.h*.9; }
+    else { // knocked out at cover: dizzy pop-up from behind it, wobble, sink back down
+      const up=k<.25?ease(k/.25):k<.7?1:1-ease((k-.7)/.3); top=clipY+6-(d.h*.8)*up; outClip=clipY; }
+    x=o.x-d.w/2; }
+  if(outClip!=null){ctx.beginPath();ctx.rect(0,0,W,outClip);ctx.clip()}
+  if(o.state==='out'){ctx.translate(o.x,top+d.h/2);ctx.rotate(Math.sin(o.t*9)*.06);ctx.translate(-o.x,-(top+d.h/2))}
   if(atCover&&o.state!=='out'){ctx.beginPath();ctx.rect(0,0,W,clipY);ctx.clip()}
-  if(o.state==='hit'){ctx.translate(Math.sin(o.t*60)*8,0)}
+  if(o.state==='hit'||o.flash>0){ctx.translate(Math.sin(performance.now()/16)*8,0)}
   drawImg(o.a.id+'_'+pose,x,top,d.w,d.h,flip);
   ctx.restore();
   // hit box (visible part)
@@ -464,14 +474,10 @@ function frame(now){
   // draw
   ctx.setTransform(dpr,0,0,dpr,0,0); if(shake>0) ctx.translate(rnd(-1,1)*shake*30,rnd(-1,1)*shake*30);
   drawBack();
-  DECOR.forEach(drawProp);
-  // far row then crate then near row, actors drawn before their cover
-  const order=[0,1];
-  const rowActors=i=>actors.filter(o=>o.state!=='gone'&&o.cover===i&&!['run','reload'].includes(o.state));
-  order.forEach(i=>{rowActors(i).forEach(drawActor);drawProp(COVERS[i])});
-  drawProp(CRATE);
-  actors.filter(o=>o.state==='reload'||o.state==='run').forEach(drawActor);
-  [2,3].forEach(i=>{rowActors(i).forEach(drawActor);drawProp(COVERS[i])});
+  // painter's order: everything sorted by where it touches the snow
+  const scene=[...DECOR,...COVERS,CRATE].map(c=>({y:c.y,f:()=>drawProp(c)}));
+  actors.forEach(o=>{if(o.state!=='gone')scene.push({y:depth(o),f:()=>drawActor(o)})});
+  scene.sort((a,b)=>a.y-b.y).forEach(d=>d.f());
   // player balls
   balls.forEach(b=>{const k=b.t/b.dur,e=k;const x=LAUNCH.x+(b.tx-LAUNCH.x)*e,y=LAUNCH.y+(b.ty-LAUNCH.y)*e-Math.sin(k*Math.PI)*260;snowball(x,y,40*(1-k)+14*k)});
   parts.forEach(p=>{ctx.globalAlpha=Math.min(1,p.t*2);ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,7);ctx.fillStyle=p.c;ctx.fill()});ctx.globalAlpha=1;
