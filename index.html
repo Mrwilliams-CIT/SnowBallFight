@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>Snowball Showdown</title>
-<meta name="claude:search" content="A touch-screen snowball fight game in a claymation Christmas world. Players drag back and release to sling snowballs at claymation characters who pop up from behind snowbanks, a sleigh and a snowman, and tap incoming snowballs to block them. Three hits and you are out, then the score goes on a top 10 board. Like a holiday carnival shooting gallery or Angry Birds style slingshot game.">
+<meta name="claude:search" content="A touch-screen snowball fight game in a claymation Christmas world. Players tap to throw snowballs at claymation characters who pop up from behind snowbanks, a sleigh and a snowman, tap incoming snowballs to block them, and tap the snow pile to pack more. Three hits and you are out, then the score goes on a top 10 board. Like a holiday carnival shooting gallery.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Luckiest+Guy&display=swap" rel="stylesheet">
@@ -50,7 +50,7 @@ canvas{position:absolute;inset:0;width:1080px;height:1920px;display:block}
   <h1 class="shout">Snowball<br>Showdown</h1>
   <div class="sub">The admin team wants a snowball fight.</div>
   <button class="btn pulse" id="playBtn">Tap to play</button>
-  <p class="how">Drag back and let go to throw. Tap snowballs coming at you to block them. Get hit 3 times and you're out.</p>
+  <p class="how">Tap an admin to throw a snowball. Tap snowballs flying at you to block them. Running low? Tap the snow pile at the bottom for more. Get hit 3 times and you're out.</p>
   <div class="card" id="board"><h2>Top 10 snowball slingers</h2><ol id="boardList"></ol></div>
 </div>
 
@@ -197,10 +197,10 @@ function spriteDims(a,pose,s){
 // ---------- State ----------
 let mode='title', score=0, wave=1, hearts=3, hitsLanded=0, thrown=0, blocked=0, knocked=0;
 let actors=[], balls=[], incoming=[], parts=[], bubbles=[], flakes=[], splats=[], roster=[];
-let shake=0, lastInput=performance.now(), drag=null, cooldown=0, demoT=0, hintT=0;
+let shake=0, lastInput=performance.now(), cooldown=0, demoT=0, hintT=0;
 for(let i=0;i<90;i++) flakes.push({x:rnd(0,W),y:rnd(0,H),r:rnd(2,7),v:rnd(40,120),d:rnd(0,6)});
 
-function diff(){const w=wave-1;return{aim:Math.max(.6,1.3-.12*w),down:[Math.max(.8,1.8-.15*w),Math.max(1.6,3.4-.3*w)],inc:Math.max(1.0,2.2-.2*w),max:Math.min(4,2+w),air:w<1?1:w<3?2:3}}
+function diff(){const w=wave-1;return{aim:Math.max(.6,1.5-.12*w),down:[Math.max(.8,2.0-.15*w),Math.max(1.6,3.8-.3*w)],inc:Math.max(1.15,2.7-.25*w),max:Math.min(4,2+w),air:w<1?1:w<3?2:3}}
 
 function newActor(a,cover){
   return {a,cover,hp:3,ammo:3,state:'enter',t:0,dur:.6,show:0,fx:COVERS[cover].x+(COVERS[cover].x<540?-700:700),x:COVERS[cover].x,flash:0,spin:0,y:0};
@@ -216,7 +216,7 @@ function startWave(){
 }
 function startGame(){
   audio(); mode='play'; score=0; wave=1; hearts=3; hitsLanded=0; thrown=0; blocked=0; knocked=0;
-  balls=[];incoming=[];parts=[];bubbles=[];splats=[];hintT=6;
+  balls=[];incoming=[];parts=[];bubbles=[];splats=[];hintT=7;ammo=6;pileFlash=0;emptyMsg=0;
   show('title',false); show('over',false); startWave(); banner('Wave 1','Knock out the admin team!');
 }
 function startDemo(){mode='title';roster=ADMINS.slice();actors=[];incoming=[];balls=[];splats=[];bubbles=[];
@@ -271,7 +271,7 @@ function key(k){
 
 // ---------- Game flow ----------
 function gameOver(){
-  mode='over'; sfx.over(); drag=null; incoming=[]; balls=[];
+  mode='over'; sfx.over(); incoming=[]; balls=[];
   $('overScore').textContent=score.toLocaleString();
   const acc=thrown?Math.round(hitsLanded/thrown*100):0;
   $('overStats').textContent=`Wave ${wave}  •  ${knocked} knocked out  •  ${acc}% accuracy  •  ${blocked} blocked`;
@@ -309,7 +309,7 @@ function burst(x,y,n,scale,col){for(let i=0;i<n;i++){const a=rnd(0,Math.PI*2),v=
 function hitTest(x,y){
   // closest row first
   const list=actors.filter(o=>exposed(o)).sort((p,q)=>q.cy-p.cy);
-  for(const o of list){const b=o.box; if(b&&x>b.l&&x<b.r&&y>b.t&&y<b.b) return o}
+  for(const o of list){const b=o.box; if(b&&x>b.l-35&&x<b.r+35&&y>b.t-35&&y<b.b+20) return o}
   return null;
 }
 function exposed(o){return ['up','throw','peek','hit','run','reload'].includes(o.state)&&o.show>.25}
@@ -352,25 +352,25 @@ function checkWave(){
 
 // ---------- Input ----------
 function toStage(e){const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H}}
+const MAXAMMO=8, PILE_Y=1700;
+let ammo=6, pileFlash=0, emptyMsg=0;
 cv.addEventListener('pointerdown',e=>{
   lastInput=performance.now(); audio(); if(mode!=='play') return;
   const p=toStage(e);
-  // tap to block incoming snowballs first
-  for(let i=incoming.length-1;i>=0;i--){const b=incoming[i];if(b.z<.12)continue;const pos=incPos(b);
-    if(Math.hypot(p.x-pos.x,p.y-pos.y)<pos.r+40){incoming.splice(i,1);blocked++;score+=25;sfx.pop();burst(pos.x,pos.y,16,pos.s*.6);addFloat(pos.x,pos.y-40,'Blocked +25');return}}
-  drag={sx:p.x,sy:p.y,x:p.x,y:p.y,id:e.pointerId}; try{cv.setPointerCapture(e.pointerId)}catch(_){}
+  // 1) tap an incoming snowball to block it (big, forgiving target)
+  let best=-1,bd=1e9;
+  incoming.forEach((b,i)=>{if((b.z||0)<.05)return;const q=incPos(b);const d=Math.hypot(p.x-q.x,p.y-q.y);if(d<q.r+110&&d<bd){bd=d;best=i}});
+  if(best>=0){const q=incPos(incoming[best]);incoming.splice(best,1);blocked++;score+=25;sfx.pop();burst(q.x,q.y,18,Math.max(.6,q.s*.6));addFloat(q.x,q.y-40,'Blocked! +25');return}
+  // 2) tap the snow pile at the bottom to pack more snowballs
+  if(p.y>=PILE_Y){
+    if(ammo<MAXAMMO){const add=Math.min(2,MAXAMMO-ammo);ammo+=add;sfx.pop();burst(p.x,p.y,10,.7);addFloat(p.x,p.y-50,'+'+add+' snowballs')} else addFloat(p.x,p.y-50,'Arms full!');
+    hintT=Math.min(hintT,1.5); return;
+  }
+  // 3) tap the yard to throw at that spot
+  if(cooldown>0) return;
+  if(ammo<=0){emptyMsg=1.6;pileFlash=1.6;tone(200,150,.15,.15,'square');return}
+  ammo--; balls.push({tx:clamp(p.x,30,W-30),ty:clamp(p.y,PLAY.top,PLAY.bottom),t:0,dur:.42}); thrown++; cooldown=.22; sfx.throw();
 });
-cv.addEventListener('pointermove',e=>{if(drag&&e.pointerId===drag.id){const p=toStage(e);drag.x=p.x;drag.y=p.y;lastInput=performance.now()}});
-function aimTarget(){
-  if(!drag) return null; const dx=drag.sx-drag.x, dy=drag.sy-drag.y; const len=Math.hypot(dx,dy); if(len<35) return null;
-  return {x:clamp(LAUNCH.x+dx*2.4,40,W-40),y:clamp(LAUNCH.y+dy*2.6-300,PLAY.top,PLAY.bottom),len};
-}
-function release(e){
-  if(!drag||(e&&e.pointerId!==drag.id)) return; const t=aimTarget(); drag=null;
-  if(!t||mode!=='play'||cooldown>0) return;
-  balls.push({tx:t.x,ty:t.y,t:0,dur:.42}); thrown++; cooldown=.28; sfx.throw(); hintT=0;
-}
-cv.addEventListener('pointerup',release); cv.addEventListener('pointercancel',()=>drag=null);
 
 function incPos(b){const z=ease(b.z||0);return{x:b.sx+(b.tx-b.sx)*z,y:b.sy+(b.ty-b.sy)*z-Math.sin(z*Math.PI)*160,s:.25+z*2.3,r:26*(.25+z*2.3)}}
 
@@ -421,19 +421,26 @@ function drawHUD(){
   ctx.restore();
 }
 function heart(x,y,full){ctx.save();ctx.translate(x,y);ctx.scale(1.5,1.5);ctx.beginPath();ctx.moveTo(0,10);ctx.bezierCurveTo(-26,-6,-12,-26,0,-12);ctx.bezierCurveTo(12,-26,26,-6,0,10);ctx.fillStyle=full?'#e2283a':'rgba(255,255,255,.2)';ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle='#fff';ctx.stroke();ctx.restore()}
-function drawAim(){
-  const t=aimTarget(); if(!t) return; ctx.save();
-  ctx.setLineDash([4,26]);ctx.lineCap='round';ctx.lineWidth=14;ctx.strokeStyle='rgba(255,255,255,.85)';ctx.beginPath();
-  const mx=(LAUNCH.x+t.x)/2, my=Math.min(LAUNCH.y,t.y)-260;ctx.moveTo(LAUNCH.x,LAUNCH.y);ctx.quadraticCurveTo(mx,my,t.x,t.y);ctx.stroke();ctx.setLineDash([]);
-  ctx.lineWidth=6;ctx.strokeStyle='#ffc843';ctx.beginPath();ctx.arc(t.x,t.y,40,0,7);ctx.stroke();ctx.beginPath();ctx.moveTo(t.x-60,t.y);ctx.lineTo(t.x+60,t.y);ctx.moveTo(t.x,t.y-60);ctx.lineTo(t.x,t.y+60);ctx.stroke();
-  // band
-  ctx.strokeStyle='rgba(140,80,40,.9)';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(drag.sx-70,drag.sy);ctx.lineTo(drag.x,drag.y);ctx.lineTo(drag.sx+70,drag.sy);ctx.stroke();
-  snowball(drag.x,drag.y,34);ctx.restore();
+function drawAmmo(now){
+  // snow pile zone
+  const low=ammo<=2, pulse=low?(.5+.5*Math.sin(now/140)):0;
+  ctx.save();
+  if(low||pileFlash>0){ctx.fillStyle='rgba(255,200,67,'+(.18+.22*pulse)+')';ctx.fillRect(0,PILE_Y,W,H-PILE_Y)}
+  // reserve panel
+  const pw=MAXAMMO*62+190, px=540-pw/2, py=1612;
+  ctx.fillStyle='rgba(8,16,44,.72)';ctx.beginPath();ctx.roundRect(px,py,pw,76,38);ctx.fill();
+  ctx.font='600 30px Fredoka, sans-serif';ctx.fillStyle='#fff';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('Snow',px+28,py+38);
+  for(let i=0;i<MAXAMMO;i++){const x=px+150+i*62,y=py+38;if(i<ammo)snowball(x,y,24);else{ctx.beginPath();ctx.arc(x,y,22,0,7);ctx.strokeStyle='rgba(255,255,255,.35)';ctx.lineWidth=3;ctx.setLineDash([6,6]);ctx.stroke();ctx.setLineDash([])}}
+  // pile label
+  if(low||pileFlash>0||hintT>0){ctx.font='700 40px Fredoka, sans-serif';ctx.textAlign='center';ctx.lineWidth=8;ctx.strokeStyle='#14213d';const t=ammo<=0?'Out of snow! Tap here for more':'Tap the snow pile for more';
+    ctx.strokeText(t,540,1880);ctx.fillStyle='#ffc843';ctx.fillText(t,540,1880)}
+  ctx.restore();
 }
 function drawHint(){
-  if(hintT<=0||drag) return; const k=(performance.now()/1000)%1.6/1.6; const x=540,y=1700+ease(Math.min(1,k*1.3))*160;
-  ctx.save();ctx.globalAlpha=.9*Math.min(1,hintT);ctx.font='600 40px Fredoka, sans-serif';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.shadowColor='#000';ctx.shadowBlur=12;ctx.fillText('Drag down, aim, let go!',540,1600);
-  snowball(x,y,36);ctx.beginPath();ctx.arc(x+30,y+40,26,0,7);ctx.fillStyle='rgba(255,220,200,.9)';ctx.fill();ctx.restore();
+  if(hintT<=0) return; ctx.save();ctx.globalAlpha=Math.min(1,hintT);ctx.font='700 44px Fredoka, sans-serif';ctx.textAlign='center';ctx.lineWidth=9;ctx.strokeStyle='#14213d';
+  const t1='Tap an admin to throw',t2='Tap snowballs flying at you to block';
+  ctx.strokeText(t1,540,1470);ctx.fillStyle='#fff';ctx.fillText(t1,540,1470);ctx.strokeText(t2,540,1530);ctx.fillText(t2,540,1530);
+  const k=(performance.now()/700)%1;ctx.globalAlpha*=1-k;ctx.beginPath();ctx.arc(700,1200,30+k*60,0,7);ctx.strokeStyle='#ffc843';ctx.lineWidth=8;ctx.stroke();ctx.restore();
 }
 
 // ---------- Loop ----------
@@ -441,7 +448,7 @@ let last=performance.now();
 function frame(now){
   const dt=Math.min(.05,(now-last)/1000); last=now;
   if(bannerTimer>0){bannerTimer-=dt;if(bannerTimer<=0)show('banner',false)}
-  cooldown=Math.max(0,cooldown-dt); hintT=Math.max(0,hintT-dt*.25);
+  cooldown=Math.max(0,cooldown-dt); hintT=Math.max(0,hintT-dt*.25); pileFlash=Math.max(0,pileFlash-dt);
   if(mode==='play'&&now-lastInput>40000) {hearts=0; gameOver()}
   if(mode==='over'&&now-lastInput>60000){show('over',false);renderBoard();show('title',true);startDemo()}
   // update
@@ -472,11 +479,11 @@ function frame(now){
   const f=IMG.fort; if(ok(f)){const w=W,h=w*f.naturalHeight/f.naturalWidth;ctx.drawImage(f,0,1640-h*.25,w,h)}
   // incoming
   incoming.forEach(b=>{const p=incPos(b);ctx.save();ctx.globalAlpha=.35;ctx.beginPath();ctx.ellipse(p.x,b.ty+20,p.r*.9,p.r*.25,0,0,7);ctx.fillStyle='#000';ctx.fill();ctx.restore();snowball(p.x,p.y,p.r);
-    if(b.z>.12){ctx.save();ctx.lineWidth=6;ctx.strokeStyle='rgba(255,70,70,'+(.4+.4*Math.sin(now/80))+')';ctx.beginPath();ctx.arc(p.x,p.y,p.r+14,0,7);ctx.stroke();ctx.restore()}});
+    if(b.z>.08){ctx.save();ctx.lineWidth=8;ctx.strokeStyle='rgba(255,70,70,'+(.5+.4*Math.sin(now/80))+')';ctx.beginPath();ctx.arc(p.x,p.y,p.r+18,0,7);ctx.stroke();ctx.font='700 '+Math.round(30+p.s*10)+'px Fredoka, sans-serif';ctx.textAlign='center';ctx.lineWidth=7;ctx.strokeStyle='#14213d';ctx.strokeText('TAP!',p.x,p.y-p.r-28);ctx.fillStyle='#ff5a5a';ctx.fillText('TAP!',p.x,p.y-p.r-28);ctx.restore()}});
   flakes.forEach(fl=>{ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(fl.x,fl.y,fl.r,0,7);ctx.fillStyle='#fff';ctx.fill()});ctx.globalAlpha=1;
   bubbles.forEach(bubble);
   floats.forEach(fl=>{ctx.save();ctx.globalAlpha=Math.min(1,fl.t*2);ctx.font='700 46px Fredoka, sans-serif';ctx.textAlign='center';ctx.lineWidth=8;ctx.strokeStyle='#14213d';ctx.strokeText(fl.text,fl.x,fl.y);ctx.fillStyle='#ffc843';ctx.fillText(fl.text,fl.x,fl.y);ctx.restore()});
-  if(mode==='play'){drawAim();drawHint();drawHUD()}
+  if(mode==='play'){drawAmmo(now);drawHint();drawHUD()}
   // splats on the "camera"
   splats.forEach(s=>{ctx.save();ctx.globalAlpha=Math.min(1,s.t/.8)*.95;ctx.translate(s.x,s.y);ctx.rotate(s.rot);ctx.fillStyle='#f4f7ff';ctx.beginPath();
     for(let i=0;i<14;i++){const a=i/14*Math.PI*2,r=s.r*(i%2?.62:1)*(.85+.15*Math.sin(i*7));ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}ctx.closePath();ctx.fill();
