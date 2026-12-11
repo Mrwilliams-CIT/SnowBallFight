@@ -154,8 +154,24 @@ const LINES = {
 LINES.boss = {"throw": ["It's a good day to have a GIANT day!", "Fee-fi-fo-fum, do I smell a tardy?", "Detention for EVERYONE!"], "hitPlayer": ["How's detention sound?", "Ho ho ho! Too slow!"], "gotHit": ["Is that all you've got?", "That tickles!", "Oof! Lucky shot!"], "out": ["Okay, okay! You win! Have a good break!"]};
 const ANY_HIT = ["Bah humbug!", "I'm telling Santa about this!", "Brrr! That one's going on the naughty list!"];
 const BACKUP_OUT = ["Oof!", "I'll be back after break!"];
-const BLOCK_PART = ['fuck','shit','bitch','cunt','whore','slut','porn','penis','vagina','nigg','fagg','retard','rape'];
-const BLOCK_WORD = ['ass','dick','cock','fag','hoe','tit','tits','cum','butt','poop','pee','gay','sex','damn','hell','crap','wtf','stfu','kkk','nazi','boob','boobs','anal','jizz','puss','pussy'];
+// ---- School-friendly name filter (same rules run in the game and in the Google Sheet script) ----
+// PART: blocked anywhere inside the name. START: blocked at the start of the name.
+// WORD: blocked only as the whole name, so real names like Cassidy or Hancock still work.
+const NAME_FILTER = {
+  part: ['fuck','fuk','fuc','phuk','shit','shyt','bitch','biatch','cunt','whore','slut','porn','penis','vagina','nigg','niga','nigr','fagg','faggot','retard','rapist','molest','pedo','dildo','boner','horny','nude','nudes','titty','tittie','booty','dickhead','pussy','pusy','jizz','semen','sperm','anus','analsex','asshole','assface','asswipe','asshat','dumbass','jackass','badass','butthole','buttcheek','buttface','buttcrack','testicle','scrot','clit','orgasm','masturb','wank','twat','prick','bastard','douche','skank','thot','hitler','nazi','kkk','killyou','suicide','kys','weed','stoner','cocaine','heroin','vape','drunk','sexy','sexx','hooker','pimp','queer','tranny','dyke','lesbo','gaylord','negro','chink','gook','kike','wetback','beaner','raghead','towelhead','poop','fart','turd','crap','goddamn','wtf','stfu','omfg','lmfao','idiot','stupid','moron','loser','fatass','fatty'],
+  start: ['sex','rape','balls','piss','dik','cok','bich','fck','sht','azz','jiz','vag','cock'],
+  word: ['ass','tit','tits','sex','gay','butt','boob','boobs','nut','nuts','balls','piss','hore','hoe','pp','dik','dic','dick','cok','cock','cum','anal','arse','pee','poo','hell','damn','fck','sht','azz','nip','nips','bum','fag','fat','die','kill','dead','gun','bomb','drug','drugs','bra','thong','bong','lsd','zaddy','daddy','mommy','sus','simp','rizz','skibidi','ohio','sigma','gyat','gyatt','bussin','mewing','admin','test','null','dumb','ugly','homo','spic','coon','meth','crack','beer','weed']
+};
+function nameIsClean(first, initial){
+  const f=String(first||'').toLowerCase().replace(/[^a-z]/g,'');
+  const both=f+String(initial||'').toLowerCase();
+  const squash=s=>s.replace(/(.)\1+/g,'$1');            // fuuuuck -> fuck, assss -> as
+  const forms=[f,squash(f),both,squash(both)];
+  const rev=s=>s.split('').reverse().join('');
+  return !forms.some(x=>NAME_FILTER.part.some(w=>x.includes(w)||(w.length>=4&&rev(x).includes(w))) ||
+                        NAME_FILTER.start.some(w=>x.startsWith(w)) ||
+                        NAME_FILTER.word.includes(x)) && f.length>=2;
+}
 const STORE = 'ccctc-snowball-showdown-v1';
 
 // ---------- Setup ----------
@@ -349,7 +365,7 @@ function buildKB(){
     kb.appendChild(row)});
   const row=document.createElement('div');row.className='row';const go=document.createElement('button');go.className='wide go';go.id='goKey';go.textContent='Next';go.onclick=()=>key('GO');row.appendChild(go);kb.appendChild(row);
 }
-function clean(s){const l=s.toLowerCase();return !BLOCK_PART.some(w=>l.includes(w))&&!BLOCK_WORD.includes(l)}
+function clean(s){return nameIsClean(s,'')}
 function nameText(){return first+(stageN>0?' '+(initial?initial+'.':'_'):'')}
 function refreshName(){$('nameShow').textContent=nameText()||' ';$('goKey').textContent=stageN===0?'Next':'Save';
   $('nameHint').textContent=stageN===0?'Type your first name, then tap Next':'Now tap your last initial, then Save'}
@@ -358,7 +374,7 @@ function key(k){
   if(k==='DEL'){ if(stageN===1&&initial) initial=''; else if(stageN===1){stageN=0} else first=first.slice(0,-1); }
   else if(k==='GO'){
     if(stageN===0){ if(first.length<2){$('nameHint').textContent='Type at least 2 letters';return} if(!clean(first)){$('nameHint').textContent='Let\'s keep it school friendly. Try again.';first='';refreshName();return} stageN=1 }
-    else { if(!initial){$('nameHint').textContent='Tap your last initial';return} addScore(first+' '+initial+'.',score); $('nameBox').classList.remove('on'); $('overBtns').style.display='flex'; renderBoard(); $('overStats').textContent='Saved! Look for your name on the board.'; return }
+    else { if(!initial){$('nameHint').textContent='Tap your last initial';return} if(!nameIsClean(first,initial)){$('nameHint').textContent='Let\'s keep it school friendly. Try again.';first='';initial='';stageN=0;refreshName();return} addScore(first+' '+initial+'.',score); $('nameBox').classList.remove('on'); $('overBtns').style.display='flex'; renderBoard(); $('overStats').textContent='Saved! Look for your name on the board.'; return }
   }
   else if(stageN===0){ if(first.length<10) first=(first?first+k.toLowerCase():k) }
   else initial=k;

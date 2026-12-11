@@ -10,6 +10,25 @@
 const SHEET_NAME = ''; // leave blank to use the first tab
 const MAX_SCORE = 500000;
 
+// ---- School-friendly name filter (same rules run in the game and in the Google Sheet script) ----
+// PART: blocked anywhere inside the name. START: blocked at the start of the name.
+// WORD: blocked only as the whole name, so real names like Cassidy or Hancock still work.
+const NAME_FILTER = {
+  part: ['fuck','fuk','fuc','phuk','shit','shyt','bitch','biatch','cunt','whore','slut','porn','penis','vagina','nigg','niga','nigr','fagg','faggot','retard','rapist','molest','pedo','dildo','boner','horny','nude','nudes','titty','tittie','booty','dickhead','pussy','pusy','jizz','semen','sperm','anus','analsex','asshole','assface','asswipe','asshat','dumbass','jackass','badass','butthole','buttcheek','buttface','buttcrack','testicle','scrot','clit','orgasm','masturb','wank','twat','prick','bastard','douche','skank','thot','hitler','nazi','kkk','killyou','suicide','kys','weed','stoner','cocaine','heroin','vape','drunk','sexy','sexx','hooker','pimp','queer','tranny','dyke','lesbo','gaylord','negro','chink','gook','kike','wetback','beaner','raghead','towelhead','poop','fart','turd','crap','goddamn','wtf','stfu','omfg','lmfao','idiot','stupid','moron','loser','fatass','fatty'],
+  start: ['sex','rape','balls','piss','dik','cok','bich','fck','sht','azz','jiz','vag','cock'],
+  word: ['ass','tit','tits','sex','gay','butt','boob','boobs','nut','nuts','balls','piss','hore','hoe','pp','dik','dic','dick','cok','cock','cum','anal','arse','pee','poo','hell','damn','fck','sht','azz','nip','nips','bum','fag','fat','die','kill','dead','gun','bomb','drug','drugs','bra','thong','bong','lsd','zaddy','daddy','mommy','sus','simp','rizz','skibidi','ohio','sigma','gyat','gyatt','bussin','mewing','admin','test','null','dumb','ugly','homo','spic','coon','meth','crack','beer','weed']
+};
+function nameIsClean(first, initial){
+  const f=String(first||'').toLowerCase().replace(/[^a-z]/g,'');
+  const both=f+String(initial||'').toLowerCase();
+  const squash=s=>s.replace(/(.)\1+/g,'$1');            // fuuuuck -> fuck, assss -> as
+  const forms=[f,squash(f),both,squash(both)];
+  const rev=s=>s.split('').reverse().join('');
+  return !forms.some(x=>NAME_FILTER.part.some(w=>x.includes(w)||(w.length>=4&&rev(x).includes(w))) ||
+                        NAME_FILTER.start.some(w=>x.startsWith(w)) ||
+                        NAME_FILTER.word.includes(x)) && f.length>=2;
+}
+
 function sheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   return SHEET_NAME ? ss.getSheetByName(SHEET_NAME) : ss.getSheets()[0];
@@ -39,6 +58,7 @@ function doPost(e) {
 
     // First name (2-10 letters), a space, last initial and a period. Nothing else gets in.
     if (!/^[A-Z][a-z]{1,9} [A-Z]\.$/.test(name)) return json_({ ok: false, error: 'name' });
+    if (!nameIsClean(name.split(' ')[0], name.split(' ')[1].charAt(0))) return json_({ ok: false, error: 'name' });
     if (!(score > 0 && score <= MAX_SCORE)) return json_({ ok: false, error: 'score' });
 
     const sh = sheet_();
