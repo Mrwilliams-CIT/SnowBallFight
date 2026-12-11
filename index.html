@@ -43,6 +43,7 @@ canvas{position:absolute;inset:0;width:1080px;height:1920px;display:block}
 #board li span:first-child{opacity:.75;width:70px;text-align:left}
 #board li b{flex:1;text-align:left;font-weight:600}
 #board .empty{opacity:.7;font-size:34px}
+#boardNote{font:500 26px Fredoka,sans-serif;opacity:.7;margin-top:14px;min-height:30px}
 .pulse{animation:pulse 1.6s ease-in-out infinite}
 @keyframes pulse{50%{transform:scale(1.06)}}
 </style>
@@ -51,7 +52,7 @@ canvas{position:absolute;inset:0;width:1080px;height:1920px;display:block}
   <div class="sub">The admin team wants a snowball fight.</div>
   <button class="btn pulse" id="playBtn">Tap to play</button>
   <p class="how">Tap an admin to throw a snowball. Tap snowballs flying at you to block them. Running low? Tap the snow pile at the bottom for more. Get hit 3 times and you're out.</p>
-  <div class="card" id="board"><h2>Top 10 snowball slingers</h2><ol id="boardList"></ol></div>
+  <div class="card" id="board"><h2 id="boardTitle">Top 10 snowball slingers</h2><ol id="boardList"></ol><div id="boardNote"></div></div>
 </div>
 
 <style>
@@ -64,6 +65,38 @@ canvas{position:absolute;inset:0;width:1080px;height:1920px;display:block}
 #muteBtn:focus-visible{outline:4px solid var(--gold);outline-offset:3px}
 </style>
 <button id="muteBtn" aria-pressed="false">Sound on</button>
+<style>
+#teacher{background:rgba(5,11,31,.86);z-index:20}
+#teacher .card{width:860px}
+#teacher h2{font:700 56px Fredoka,sans-serif;margin-bottom:22px}
+#teacher p{font:500 32px/1.35 Fredoka,sans-serif;opacity:.9;margin-bottom:22px}
+#pinShow{font:700 72px Fredoka,sans-serif;letter-spacing:24px;min-height:90px;margin-bottom:20px}
+#pinPad{display:grid;grid-template-columns:repeat(3,150px);gap:18px;justify-content:center}
+#pinPad button,.tbtn{font:700 44px Fredoka,sans-serif;height:110px;border:0;border-radius:24px;background:var(--snow);color:var(--ink);box-shadow:0 6px 0 #9aa7c7;cursor:pointer}
+.tbtn{font-size:36px;height:96px;padding:0 30px;width:100%;margin-top:16px}
+.tbtn.on{background:var(--gold);box-shadow:0 6px 0 #b9851a}
+.tbtn.warn{background:#ffd9dc}
+.trow{display:flex;gap:16px}.trow .tbtn{flex:1}
+#tStatus{font:500 28px/1.4 Fredoka,sans-serif;opacity:.8;margin-top:22px;min-height:40px}
+</style>
+<div class="ov" id="teacher" role="dialog" aria-label="Teacher menu">
+  <div class="card" id="pinCard">
+    <h2>Teacher menu</h2><p>Enter the teacher code.</p>
+    <div id="pinShow"></div>
+    <div id="pinPad"></div>
+    <button class="tbtn" id="pinCancel">Cancel</button>
+  </div>
+  <div class="card" id="menuCard" style="display:none">
+    <h2>Teacher menu</h2>
+    <p>Scoreboard shows:</p>
+    <div class="trow"><button class="tbtn" data-p="all">All time</button><button class="tbtn" data-p="today">Today</button><button class="tbtn" data-p="week">This week</button></div>
+    <button class="tbtn" id="tRefresh">Refresh the scoreboard</button>
+    <button class="tbtn warn" id="tClear">Clear this screen's saved scores</button>
+    <button class="tbtn" id="tBoss">Test: jump to the boss fight</button>
+    <div id="tStatus"></div>
+    <button class="tbtn on" id="tClose">Close</button>
+  </div>
+</div>
 <div class="ov" id="banner"><div class="shout" id="bannerText"></div></div>
 
 <style>
@@ -261,16 +294,52 @@ function banner(big,small){$('bannerText').innerHTML='';const t=document.createT
   show('banner',true);bannerTimer=1.8}
 
 // ---------- Leaderboard ----------
+// Online board: paste your Google Apps Script web app URL here. Leave '' to keep scores on this screen only.
+const SCORE_URL = '';
+// Which screen this is, saved with each score. Add ?screen=entrance (etc.) to the page link to set it.
+const SCREEN = (new URLSearchParams(location.search).get('screen')||'screen').slice(0,30);
+const TEACHER_PIN = '1225'; // hold the game title for 3 seconds, then enter this code
+let period='all'; try{period=localStorage.getItem(STORE+'-period')||'all'}catch(e){}
+let onlineTop=null, onlineOK=false;
+const PERIOD_LABEL={all:'Top 10 snowball slingers',today:"Today's top 10",week:"This week's top 10"};
 function loadBoard(){try{const v=JSON.parse(localStorage.getItem(STORE)||'[]');return Array.isArray(v)?v:[]}catch(e){return[]}}
-function saveBoard(b){try{localStorage.setItem(STORE,JSON.stringify(b))}catch(e){}}
+function saveBoard(b){try{localStorage.setItem(STORE,JSON.stringify(b.slice(-400)))}catch(e){}}
+function inPeriod(r){ if(period==='all') return true; const d=new Date(r.d||0), now=new Date();
+  if(period==='today') return d.toDateString()===now.toDateString(); return now-d<7*864e5 }
+function localTop(){return loadBoard().filter(inPeriod).sort((x,y)=>y.s-x.s).slice(0,10)}
+function currentTop(){return onlineOK&&onlineTop?onlineTop:localTop()}
 function renderBoard(){
-  const b=loadBoard(), ol=$('boardList'); ol.innerHTML='';
+  const b=currentTop(), ol=$('boardList'); ol.innerHTML=''; $('boardTitle').textContent=PERIOD_LABEL[period]||PERIOD_LABEL.all;
+  $('boardNote').textContent=SCORE_URL?(onlineOK?'Shared scoreboard':'Showing this screen only (scoreboard offline)'):'';
   if(!b.length){const li=document.createElement('li');li.className='empty';li.textContent='No scores yet. Be the first!';ol.appendChild(li);return}
-  b.slice(0,10).forEach((r,i)=>{const li=document.createElement('li');const a=document.createElement('span');a.textContent=(i+1)+'.';
-    const n=document.createElement('b');n.textContent=r.n;const s=document.createElement('span');s.textContent=r.s.toLocaleString();li.append(a,n,s);ol.appendChild(li)});
+  b.forEach((r,i)=>{const li=document.createElement('li');const a=document.createElement('span');a.textContent=(i+1)+'.';
+    const n=document.createElement('b');n.textContent=r.n;const sc=document.createElement('span');sc.textContent=Number(r.s).toLocaleString();li.append(a,n,sc);ol.appendChild(li)});
 }
-function qualifies(s){const b=loadBoard();return s>0&&(b.length<10||s>b[Math.min(9,b.length-1)].s)}
-function addScore(n,s){const b=loadBoard();b.push({n,s,d:Date.now()});b.sort((x,y)=>y.s-x.s);saveBoard(b.slice(0,10))}
+function withTimeout(p,ms){return Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))])}
+function fetchOnline(){
+  if(!SCORE_URL) return Promise.resolve();
+  return withTimeout(fetch(SCORE_URL+'?period='+encodeURIComponent(period),{cache:'no-store'}).then(r=>r.json()),8000)
+    .then(j=>{if(j&&j.ok&&Array.isArray(j.top)){onlineTop=j.top;onlineOK=true}else onlineOK=false})
+    .catch(()=>{onlineOK=false}).then(renderBoard);
+}
+function pending(){try{return JSON.parse(localStorage.getItem(STORE+'-pending')||'[]')}catch(e){return[]}}
+function setPending(a){try{localStorage.setItem(STORE+'-pending',JSON.stringify(a.slice(-50)))}catch(e){}}
+function postScore(rec){
+  // text/plain keeps this a "simple" request so Apps Script accepts it without a CORS preflight
+  return withTimeout(fetch(SCORE_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({n:rec.n,s:rec.s,w:rec.w,screen:SCREEN,period})}).then(r=>r.json()),10000)
+    .then(j=>{if(!j||!j.ok) throw new Error((j&&j.error)||'save failed'); if(Array.isArray(j.top)){onlineTop=j.top;onlineOK=true}});
+}
+function flushPending(){
+  if(!SCORE_URL) return; const list=pending(); if(!list.length) return;
+  const rec=list[0]; postScore(rec).then(()=>{setPending(pending().slice(1));flushPending();renderBoard()}).catch(()=>{});
+}
+function qualifies(s){const b=currentTop();return s>0&&(b.length<10||s>b[b.length-1].s)}
+function addScore(n,s){
+  const rec={n,s,w:wave,d:Date.now()}; const b=loadBoard(); b.push(rec); saveBoard(b);
+  if(SCORE_URL){ setPending(pending().concat([rec])); flushPending(); }
+  renderBoard();
+}
+function refreshBoards(){renderBoard();fetchOnline();flushPending()}
 
 // name entry
 let first='',initial='',stageN=0;
@@ -311,6 +380,33 @@ function gameOver(){
   setTimeout(()=>show('over',true),900);
 }
 $('playBtn').onclick=()=>startGame();
+// ---------- Teacher menu: hold the title for 3 seconds ----------
+{
+  let holdT=null, pin='', clearArm=0;
+  const h1=document.querySelector('#title h1');
+  const cancelHold=()=>{clearTimeout(holdT);holdT=null};
+  h1.addEventListener('pointerdown',()=>{cancelHold();holdT=setTimeout(openTeacher,3000)});
+  h1.addEventListener('contextmenu',e=>e.preventDefault());
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>h1.addEventListener(ev,cancelHold));
+  function openTeacher(){pin='';$('pinShow').textContent='';$('pinCard').style.display='';$('menuCard').style.display='none';show('teacher',true);lastInput=performance.now()}
+  const pad=$('pinPad');
+  ['1','2','3','4','5','6','7','8','9','Clear','0','Del'].forEach(k=>{const b=document.createElement('button');b.textContent=k;if(k.length>1)b.style.fontSize='30px';
+    b.onclick=()=>{lastInput=performance.now();if(k==='Clear')pin='';else if(k==='Del')pin=pin.slice(0,-1);else if(pin.length<6)pin+=k;
+      $('pinShow').textContent='*'.repeat(pin.length);
+      if(pin===TEACHER_PIN){$('pinCard').style.display='none';$('menuCard').style.display='';syncMenu()}
+      else if(pin.length>=TEACHER_PIN.length){setTimeout(()=>{pin='';$('pinShow').textContent=''},350)}};pad.appendChild(b)});
+  $('pinCancel').onclick=()=>show('teacher',false);
+  function syncMenu(msg){document.querySelectorAll('#menuCard [data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===period));
+    const pend=pending().length;
+    $('tStatus').textContent=msg||((SCORE_URL?(onlineOK?'Shared scoreboard is connected.':'Shared scoreboard is not reachable right now. Scores are saved here and sent later.'):'Shared scoreboard is not set up. Scores stay on this screen.')+(pend?' Scores waiting to send: '+pend+'.':''))+' Screen name: '+SCREEN+'.'}
+  document.querySelectorAll('#menuCard [data-p]').forEach(b=>b.onclick=()=>{period=b.dataset.p;try{localStorage.setItem(STORE+'-period',period)}catch(e){}onlineTop=null;refreshBoards();syncMenu()});
+  $('tRefresh').onclick=()=>{syncMenu('Refreshing...');fetchOnline().then(()=>{flushPending();syncMenu()})};
+  $('tClear').onclick=()=>{const now=Date.now();if(now-clearArm>4000){clearArm=now;$('tClear').textContent='Tap again to confirm';setTimeout(()=>{$('tClear').textContent="Clear this screen's saved scores"},4000);return}
+    saveBoard([]);setPending([]);clearArm=0;$('tClear').textContent="Clear this screen's saved scores";renderBoard();
+    syncMenu(SCORE_URL?'This screen is cleared. To remove shared scores, delete rows in the Google Sheet.':'All saved scores on this screen are cleared.')};
+  $('tBoss').onclick=()=>{show('teacher',false);startGame();wave=3;actors=[];roster=[];show('banner',false);startBoss()};
+  $('tClose').onclick=()=>show('teacher',false);
+}
 $('muteBtn').onclick=e=>{e.stopPropagation();audio();setMuted(!muted)};setMuted(muted);
 $('againBtn').onclick=()=>startGame();
 
@@ -548,7 +644,7 @@ function frame(now){
   if(bannerTimer>0){bannerTimer-=dt;if(bannerTimer<=0)show('banner',false)}
   cooldown=Math.max(0,cooldown-dt); hintT=Math.max(0,hintT-dt*.25); pileFlash=Math.max(0,pileFlash-dt);
   if(mode==='play'&&now-lastInput>40000) {hearts=0; gameOver()}
-  if(mode==='over'&&now-lastInput>60000){show('over',false);renderBoard();show('title',true);startDemo()}
+  if(mode==='over'&&now-lastInput>60000){show('over',false);refreshBoards();show('title',true);startDemo()}
   // update
   actors.forEach(o=>updateActor(o,dt)); if(mode==='play') updateBoss(dt);
   if(mode==='play'){
@@ -588,7 +684,7 @@ function frame(now){
 }
 
 // ---------- Boot ----------
-renderBoard(); startDemo();
+refreshBoards(); setInterval(()=>{if(mode==='title')refreshBoards()},120000); startDemo();
 ready.then(()=>{}); requestAnimationFrame(frame);
 document.addEventListener('pointerdown',()=>{lastInput=performance.now()},true);
 }
