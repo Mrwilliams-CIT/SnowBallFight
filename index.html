@@ -143,20 +143,17 @@ const ADMINS = [
   {id:'greg', name:'Mr. Woolman', tall:1.18}
 ];
 // When each line plays: throw, hitPlayer (their snowball hits you), gotHit, out (knocked out)
+// Lines come from the Catchphrases tab of the CCCTC Christmas 2026 Tracker.
 const LINES = {
-  greg:{throw:["It's a good day to have a goood day!","Making a list, checking your attendance twice."],hitPlayer:["How's detention sound?","Ho ho ho, how's detention sound?"],gotHit:[],out:[]},
-  fitz:{throw:["You need to complete your Webxam!","All I want for Christmas is your Webxam score!"],hitPlayer:["Testing, testing, testing, you must complete your testing!"],gotHit:[],out:["Deck the halls with passing scores!"]},
-  jordan:{throw:["Hey, I have a story for you..."],hitPlayer:["Get comfortable being cold!"],gotHit:["Get comfortable being uncomfortable"],out:["Gather round, I have a Christmas story for you..."]},
-  jeremy:{throw:["No snow days for you!"],hitPlayer:["2-hr delays are for the weak."],gotHit:["Let it snow... after school."],out:["Snow day? Not on my watch."]},
-  shannon:{throw:["Did you turn in your WBL forms yet?"],hitPlayer:["Send your Self-E's!"],gotHit:["Santa checks his list. I check your WBL forms."],out:["Self-E's make great stocking stuffers!"]}
+  greg:{"throw": ["It's a good day to have a goood day!", "Making a list, checking your attendance twice."], "hitPlayer": ["How's detention sound?", "Ho ho ho, how's detention sound?"], "gotHit": [], "out": []},
+  fitz:{"throw": ["You need to complete your Webxam!", "All I want for Christmas is your Webxam score!"], "hitPlayer": ["Testing, testing, testing, you must complete your testing!"], "gotHit": [], "out": ["Deck the halls with passing scores!"]},
+  jordan:{"throw": ["Hey, I have a story for you..."], "hitPlayer": ["Get comfortable being cold!"], "gotHit": ["Get comfortable being uncomfortable"], "out": ["Gather round, I have a Christmas story for you..."]},
+  jeremy:{"throw": ["No snow days for you!"], "hitPlayer": ["2-hr delays are for the weak."], "gotHit": ["Let it snow... after school."], "out": ["Snow day? Not on my watch."]},
+  shannon:{"throw": ["Did you turn in your WBL forms yet?"], "hitPlayer": ["Send your Self-E's!"], "gotHit": ["Santa checks his list. I check your WBL forms."], "out": ["Self-E's make great stocking stuffers!"]}
 };
-LINES.boss = {
-  throw:["It's a good day to have a GIANT day!","Fee-fi-fo-fum, who skipped homeroom?","Detention for EVERYONE!"],
-  hitPlayer:["How's detention sound?","Ho ho ho! Too slow!"],
-  gotHit:["Is that all you've got?","That tickles!","Oof! Lucky shot!"],
-  out:["Okay, okay! You win! Have a good break!"]
-};
-const ANY_HIT = ["Bah humbug!","Right in the tinsel!","Brrr! That one's going on the naughty list!"];
+LINES.boss = {"throw": ["It's a good day to have a GIANT day!", "Fee-fi-fo-fum, do I smell a tardy?", "Detention for EVERYONE!"], "hitPlayer": ["How's detention sound?", "Ho ho ho! Too slow!"], "gotHit": ["Is that all you've got?", "That tickles!", "Oof! Lucky shot!"], "out": ["Okay, okay! You win! Have a good break!"]};
+const ANY_HIT = ["Bah humbug!", "I'm telling Santa about this!", "Brrr! That one's going on the naughty list!"];
+const BACKUP_OUT = ["Oof!", "I'll be back after break!"];
 const BLOCK_PART = ['fuck','shit','bitch','cunt','whore','slut','porn','penis','vagina','nigg','fagg','retard','rape'];
 const BLOCK_WORD = ['ass','dick','cock','fag','hoe','tit','tits','cum','butt','poop','pee','gay','sex','damn','hell','crap','wtf','stfu','kkk','nazi','boob','boobs','anal','jizz','puss','pussy'];
 const STORE = 'ccctc-snowball-showdown-v1';
@@ -414,7 +411,7 @@ function say(o,kind){
   if(bubbles.length&&kind==='throw') return;
   const L=LINES[o.a.id]||{};
   if(kind==='hitPlayer'&&bubbles.some(b=>b.o===o)) bubbles=bubbles.filter(b=>b.o!==o); let pool=(L[kind]||[]).slice(); if(kind==='gotHit') pool=pool.concat(ANY_HIT);
-  if(!pool.length) pool=kind==='out'?['Oof!','I\'ll be back after break!']:ANY_HIT;
+  if(!pool.length) pool=kind==='out'?BACKUP_OUT:ANY_HIT;
   bubbles=[{o,text:pick(pool),t:2.2}];
 }
 
