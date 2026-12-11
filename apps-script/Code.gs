@@ -46,7 +46,7 @@ function doPost(e) {
     const last = Math.max(1, sh.getLastRow());
     const recent = sh.getRange(Math.max(2, last - 20), 1, Math.min(21, last), 3).getValues();
     const now = new Date();
-    const dupe = recent.some(r => r[1] === name && Number(r[2]) === score && r[0] instanceof Date && (now - r[0]) < 60000);
+    const dupe = recent.some(r => r[1] === name && Number(r[2]) === score && when_(r[0]) && (now - when_(r[0])) < 60000);
     if (!dupe) sh.appendRow([now, name, score, wave, screen]);
 
     return json_({ ok: true, top: top_(body.period || 'all', 10) });
@@ -57,6 +57,8 @@ function doPost(e) {
   }
 }
 
+function when_(v) { const d = v instanceof Date ? v : new Date(v); return isNaN(d) ? null : d; }
+
 function top_(period, n) {
   const sh = sheet_();
   const last = sh.getLastRow();
@@ -66,15 +68,18 @@ function top_(period, n) {
   const now = new Date();
   const today = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
   const weekAgo = new Date(now.getTime() - 7 * 24 * 3600 * 1000);
+  // The Time column may hold real dates or text that looks like a date; handle both.
+  const when = v => { const d = v instanceof Date ? v : new Date(v); return isNaN(d) ? null : d; };
   return rows
     .filter(r => r[1] && Number(r[2]) > 0)
     .filter(r => {
-      if (!(r[0] instanceof Date)) return period === 'all';
-      if (period === 'today') return Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') === today;
-      if (period === 'week') return r[0] >= weekAgo;
+      const d = when(r[0]);
+      if (!d) return period === 'all';
+      if (period === 'today') return Utilities.formatDate(d, tz, 'yyyy-MM-dd') === today;
+      if (period === 'week') return d >= weekAgo;
       return true;
     })
     .sort((a, b) => Number(b[2]) - Number(a[2]))
     .slice(0, n)
-    .map(r => ({ n: String(r[1]), s: Number(r[2]), w: Number(r[3]) || 1, d: r[0] instanceof Date ? r[0].getTime() : 0 }));
+    .map(r => { const d = when(r[0]); return { n: String(r[1]), s: Number(r[2]), w: Number(r[3]) || 1, d: d ? d.getTime() : 0 }; });
 }
