@@ -103,17 +103,27 @@ canvas{position:absolute;inset:0;width:1080px;height:1920px;display:block}
 #over h1{font-size:132px;margin-bottom:24px}
 #over .score{font:700 96px Fredoka,sans-serif;color:var(--gold);text-shadow:0 4px 0 #7a5208}
 #over .stats{font:500 36px Fredoka,sans-serif;margin:12px 0 40px;opacity:.9}
+#over.naming h1{font-size:96px;margin-bottom:8px}
+#over.naming .stats{display:none}
 #nameBox{display:none;flex-direction:column;align-items:center}
 #nameBox.on{display:flex}
-#nameBox p{font:600 40px Fredoka,sans-serif;margin-bottom:20px}
-#nameShow{font:700 64px Fredoka,sans-serif;min-width:640px;min-height:96px;background:var(--snow);color:var(--ink);border-radius:24px;padding:10px 30px;margin-bottom:12px}
-#nameHint{font:500 30px Fredoka,sans-serif;opacity:.85;margin-bottom:24px;min-height:40px}
-#kb{display:grid;gap:12px}
-#kb .row{display:flex;gap:12px;justify-content:center}
-#kb button{font:700 44px Fredoka,sans-serif;width:84px;height:96px;border:0;border-radius:18px;background:var(--snow);color:var(--ink);box-shadow:0 6px 0 #9aa7c7}
-#kb button.wide{width:220px;font-size:36px}
-#kb button.go{background:var(--gold);box-shadow:0 6px 0 #b9851a}
-#kb button:active{transform:translateY(4px);box-shadow:0 2px 0 #9aa7c7}
+#nameBox h2{font:700 44px Fredoka,sans-serif;color:var(--gold);margin-bottom:22px}
+.nlab{font:600 32px Fredoka,sans-serif;align-self:flex-start;margin:4px 0 10px 12px}
+.nlab b{display:inline-block;background:var(--gold);color:var(--ink);border-radius:999px;width:46px;height:46px;line-height:46px;text-align:center;margin-right:10px}
+#nameShow{font:700 64px Fredoka,sans-serif;min-width:700px;min-height:96px;background:var(--snow);color:var(--ink);border-radius:24px;padding:10px 30px;margin-bottom:8px}
+#nameShow .ph{opacity:.35}
+#nameHint{font:600 32px Fredoka,sans-serif;min-height:44px;margin:6px 0 16px;color:#fff}
+#nameHint.bad{color:#ff8a8a}
+#kb,#ikb{display:grid;gap:12px;margin-bottom:22px}
+#kb .row,#ikb .row{display:flex;gap:10px;justify-content:center}
+#kb button{font:700 44px Fredoka,sans-serif;width:82px;height:96px;border:0;border-radius:18px;background:var(--snow);color:var(--ink);box-shadow:0 6px 0 #9aa7c7}
+#kb button.wide{width:200px;font-size:34px}
+#ikb button{font:700 34px Fredoka,sans-serif;width:62px;height:72px;border:0;border-radius:14px;background:rgba(255,255,255,.85);color:var(--ink);box-shadow:0 5px 0 #9aa7c7}
+#ikb button.on{background:var(--gold);box-shadow:0 5px 0 #b9851a}
+#kb button:active,#ikb button:active{transform:translateY(4px);box-shadow:0 2px 0 #9aa7c7}
+#saveBtn{margin-top:6px}
+#saveBtn.off{background:#c9cfdd;box-shadow:0 10px 0 #8d96ab;color:#56607a}
+#skipBtn{margin-top:26px;font:600 30px Fredoka,sans-serif;background:none;border:0;color:#fff;opacity:.75;text-decoration:underline;padding:14px 20px}
 #overBtns{display:flex;gap:30px;margin-top:40px}
 </style>
 <div class="ov" id="over">
@@ -122,10 +132,15 @@ canvas{position:absolute;inset:0;width:1080px;height:1920px;display:block}
     <div class="score" id="overScore">0</div>
     <div class="stats" id="overStats"></div>
     <div id="nameBox">
-      <p>You made the top 10! Type your name.</p>
+      <h2>You made the top 10! Add your name.</h2>
       <div id="nameShow"></div>
-      <div id="nameHint">First name, then your last initial</div>
+      <div id="nameHint"></div>
+      <div class="nlab"><b>1</b>Type your first name</div>
       <div id="kb"></div>
+      <div class="nlab"><b>2</b>Tap the first letter of your last name</div>
+      <div id="ikb"></div>
+      <button class="btn off" id="saveBtn">Save my score</button>
+      <button id="skipBtn">Don't save my score</button>
     </div>
     <div id="overBtns"><button class="btn" id="againBtn">Play again</button></div>
   </div>
@@ -354,32 +369,48 @@ function addScore(n,s){
 }
 function refreshBoards(){renderBoard();fetchOnline();flushPending()}
 
-// name entry
-let first='',initial='',stageN=0;
+// name entry: big keyboard for the first name, a separate row of letters for the last initial
+let first='',initial='';
 const KB=['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
+function mk(txt,cls,fn){const b=document.createElement('button');b.textContent=txt;if(cls)b.className=cls;b.onclick=fn;return b}
 function buildKB(){
   const kb=$('kb');kb.innerHTML='';
   KB.forEach((r,ri)=>{const row=document.createElement('div');row.className='row';
-    [...r].forEach(ch=>{const b=document.createElement('button');b.textContent=ch;b.onclick=()=>key(ch);row.appendChild(b)});
-    if(ri===2){const bk=document.createElement('button');bk.className='wide';bk.textContent='Delete';bk.onclick=()=>key('DEL');row.appendChild(bk)}
+    [...r].forEach(ch=>row.appendChild(mk(ch,'',()=>typeFirst(ch))));
+    if(ri===2) row.appendChild(mk('Delete','wide',()=>typeFirst('DEL')));
     kb.appendChild(row)});
-  const row=document.createElement('div');row.className='row';const go=document.createElement('button');go.className='wide go';go.id='goKey';go.textContent='Next';go.onclick=()=>key('GO');row.appendChild(go);kb.appendChild(row);
+  const ik=$('ikb');ik.innerHTML='';
+  ['ABCDEFGHIJKLM','NOPQRSTUVWXYZ'].forEach(r=>{const row=document.createElement('div');row.className='row';
+    [...r].forEach(ch=>row.appendChild(mk(ch,'',()=>pickInitial(ch))));ik.appendChild(row)});
 }
 function clean(s){return nameIsClean(s,'')}
-function nameText(){return first+(stageN>0?' '+(initial?initial+'.':'_'):'')}
-function refreshName(){$('nameShow').textContent=nameText()||' ';$('goKey').textContent=stageN===0?'Next':'Save';
-  $('nameHint').textContent=stageN===0?'Type your first name, then tap Next':'Now tap your last initial, then Save'}
-function key(k){
+function refreshName(msg,bad){
+  const show=$('nameShow');show.innerHTML='';
+  const a=document.createElement('span');a.textContent=first||'First';if(!first)a.className='ph';
+  const b=document.createElement('span');b.textContent=' '+(initial||'L')+'.';if(!initial)b.className='ph';
+  show.append(a,b);
+  document.querySelectorAll('#ikb button').forEach(x=>x.classList.toggle('on',x.textContent===initial));
+  const ready=first.length>=2&&!!initial; $('saveBtn').classList.toggle('off',!ready);
+  const h=$('nameHint'); h.classList.toggle('bad',!!bad);
+  h.textContent=msg||(first.length<2?'Type your first name on the big keyboard':!initial?'Now tap the first letter of your last name':'Looks good! Tap Save my score');
+}
+function typeFirst(k){
   lastInput=performance.now(); tone(700,700,.04,.08,'sine');
-  if(k==='DEL'){ if(stageN===1&&initial) initial=''; else if(stageN===1){stageN=0} else first=first.slice(0,-1); }
-  else if(k==='GO'){
-    if(stageN===0){ if(first.length<2){$('nameHint').textContent='Type at least 2 letters';return} if(!clean(first)){$('nameHint').textContent='Let\'s keep it school friendly. Try again.';first='';refreshName();return} stageN=1 }
-    else { if(!initial){$('nameHint').textContent='Tap your last initial';return} if(!nameIsClean(first,initial)){$('nameHint').textContent='Let\'s keep it school friendly. Try again.';first='';initial='';stageN=0;refreshName();return} addScore(first+' '+initial+'.',score); $('nameBox').classList.remove('on'); $('overBtns').style.display='flex'; renderBoard(); $('overStats').textContent='Saved! Look for your name on the board.'; return }
-  }
-  else if(stageN===0){ if(first.length<10) first=(first?first+k.toLowerCase():k) }
-  else initial=k;
+  if(k==='DEL') first=first.slice(0,-1);
+  else if(first.length<10) first=first?first+k.toLowerCase():k;
   refreshName();
 }
+function pickInitial(k){lastInput=performance.now();tone(800,800,.04,.08,'sine');initial=k;refreshName()}
+function saveName(){
+  lastInput=performance.now();
+  if(first.length<2){refreshName('Type at least 2 letters of your first name',true);return}
+  if(!initial){refreshName('Tap the first letter of your last name',true);return}
+  if(!nameIsClean(first,initial)){first='';initial='';refreshName("Let's keep it school friendly. Try again.",true);return}
+  addScore(first+' '+initial+'.',score); $('over').classList.remove('naming'); $('nameBox').classList.remove('on'); $('overBtns').style.display='flex'; renderBoard();
+  $('overStats').textContent='Saved! Look for '+first+' '+initial+'. on the board.';
+}
+$('saveBtn').onclick=saveName;
+$('skipBtn').onclick=()=>{lastInput=performance.now();$('over').classList.remove('naming');$('nameBox').classList.remove('on');$('overBtns').style.display='flex';$('overStats').textContent='Score not saved.'};
 
 // ---------- Game flow ----------
 function gameOver(){
@@ -387,9 +418,9 @@ function gameOver(){
   $('overScore').textContent=score.toLocaleString();
   const acc=thrown?Math.round(hitsLanded/thrown*100):0;
   $('overStats').textContent=`Wave ${wave}  •  ${knocked} knocked out  •  ${acc}% accuracy  •  ${blocked} blocked`;
-  first='';initial='';stageN=0;
-  if(qualifies(score)){buildKB();refreshName();$('nameBox').classList.add('on');$('overBtns').style.display='none'}
-  else{$('nameBox').classList.remove('on');$('overBtns').style.display='flex'}
+  first='';initial='';
+  if(qualifies(score)){buildKB();refreshName();$('nameBox').classList.add('on');$('overBtns').style.display='none';$('over').classList.add('naming')}
+  else{$('nameBox').classList.remove('on');$('overBtns').style.display='flex';$('over').classList.remove('naming')}
   setTimeout(()=>show('over',true),900);
 }
 $('playBtn').onclick=()=>startGame();
